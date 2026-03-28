@@ -1,0 +1,245 @@
+{
+  "name": "QuickBooks → Financial Reports → Gamma Presentation",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1b2c3d4-0001-0001-0001-000000000001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [240, 400]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "param-realmid",
+              "name": "realmId",
+              "value": "={{ $vars.QB_REALM_ID }}",
+              "type": "string"
+            },
+            {
+              "id": "param-startdate",
+              "name": "reportStartDate",
+              "value": "2025-01-01",
+              "type": "string"
+            },
+            {
+              "id": "param-enddate",
+              "name": "reportEndDate",
+              "value": "2025-12-31",
+              "type": "string"
+            },
+            {
+              "id": "param-reportdate",
+              "name": "reportAsOfDate",
+              "value": "2025-12-31",
+              "type": "string"
+            },
+            {
+              "id": "param-company",
+              "name": "companyName",
+              "value": "={{ $vars.QB_COMPANY_NAME }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0002-0002-0002-000000000002",
+      "name": "Set Report Parameters",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [460, 400]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://quickbooks.api.intuit.com/v3/company/{{ $json.realmId }}/reports/BalanceSheet",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "quickBooksOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "date_macro", "value": "This Fiscal Year-to-date" },
+            { "name": "report_date", "value": "={{ $json.reportAsOfDate }}" },
+            { "name": "accounting_method", "value": "Accrual" },
+            { "name": "minorversion", "value": "73" }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Accept", "value": "application/json" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0003-0003-0003-000000000003",
+      "name": "QB — Balance Sheet",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 200],
+      "credentials": {
+        "quickBooksOAuth2Api": { "id": "qb-oauth2-cred", "name": "QuickBooks OAuth2" }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://quickbooks.api.intuit.com/v3/company/{{ $('Set Report Parameters').item.json.realmId }}/reports/ProfitAndLoss",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "quickBooksOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "start_date", "value": "={{ $('Set Report Parameters').item.json.reportStartDate }}" },
+            { "name": "end_date", "value": "={{ $('Set Report Parameters').item.json.reportEndDate }}" },
+            { "name": "accounting_method", "value": "Accrual" },
+            { "name": "minorversion", "value": "73" }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Accept", "value": "application/json" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0004-0004-0004-000000000004",
+      "name": "QB — Profit & Loss",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 400],
+      "credentials": {
+        "quickBooksOAuth2Api": { "id": "qb-oauth2-cred", "name": "QuickBooks OAuth2" }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://quickbooks.api.intuit.com/v3/company/{{ $('Set Report Parameters').item.json.realmId }}/reports/CashFlow",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "quickBooksOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "start_date", "value": "={{ $('Set Report Parameters').item.json.reportStartDate }}" },
+            { "name": "end_date", "value": "={{ $('Set Report Parameters').item.json.reportEndDate }}" },
+            { "name": "minorversion", "value": "73" }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Accept", "value": "application/json" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0005-0005-0005-000000000005",
+      "name": "QB — Cash Flow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 600],
+      "credentials": {
+        "quickBooksOAuth2Api": { "id": "qb-oauth2-cred", "name": "QuickBooks OAuth2" }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── helpers ──────────────────────────────────────────────────────────────\nfunction findRow(rows, labelFragment) {\n  if (!rows) return null;\n  for (const r of rows) {\n    if (r.type === 'Data' && r.ColData) {\n      const label = (r.ColData[0]?.value || '').toLowerCase();\n      if (label.includes(labelFragment.toLowerCase())) return r;\n    }\n    if (r.Rows?.Row) {\n      const hit = findRow(r.Rows.Row, labelFragment);\n      if (hit) return hit;\n    }\n  }\n  return null;\n}\n\nfunction rowValue(row, colIndex = 1) {\n  if (!row?.ColData?.[colIndex]) return 0;\n  const v = parseFloat(row.ColData[colIndex].value);\n  return isNaN(v) ? 0 : v;\n}\n\nfunction summariseSection(section) {\n  if (!section) return [];\n  const out = [];\n  const rows = section.Rows?.Row || [];\n  for (const r of rows) {\n    if (r.type === 'Data' && r.ColData) {\n      const label = r.ColData[0]?.value || '';\n      const value = parseFloat(r.ColData[1]?.value || r.ColData[r.ColData.length - 1]?.value);\n      if (label && !isNaN(value)) out.push({ label, value });\n    }\n    if (r.Summary?.ColData) {\n      const label = r.Summary.ColData[0]?.value || '';\n      const value = parseFloat(r.Summary.ColData[r.Summary.ColData.length - 1]?.value);\n      if (label && !isNaN(value)) out.push({ label, value, isSummary: true });\n    }\n  }\n  return out;\n}\n\n// ── inputs ───────────────────────────────────────────────────────────────\nconst params  = $('Set Report Parameters').first().json;\nconst bsData  = $('QB — Balance Sheet').first().json;\nconst plData  = $('QB — Profit & Loss').first().json;\nconst cfData  = $('QB — Cash Flow').first().json;\n\n// ── Balance Sheet parsing ────────────────────────────────────────────────\nconst bsRows  = bsData.Rows?.Row || [];\nconst assetSection      = bsRows.find(r => r.group === 'TotalAssets' || (r.Header?.ColData?.[0]?.value || '').toLowerCase().includes('asset'));\nconst liabilitySection  = bsRows.find(r => r.group === 'TotalLiabilities' || (r.Header?.ColData?.[0]?.value || '').toLowerCase().includes('liabilit'));\nconst equitySection     = bsRows.find(r => r.group === 'TotalEquity' || (r.Header?.ColData?.[0]?.value || '').toLowerCase().includes('equity'));\n\nconst totalAssets      = rowValue(findRow(bsRows, 'TOTAL ASSETS') || findRow(bsRows, 'Total Assets'));\nconst totalLiabilities = rowValue(findRow(bsRows, 'TOTAL LIABILITIES') || findRow(bsRows, 'Total Liabilities'));\nconst totalEquity      = rowValue(findRow(bsRows, 'TOTAL EQUITY') || findRow(bsRows, 'Total Equity') || findRow(bsRows, \"Total Stockholder\"));\n\nconst currentAssets      = rowValue(findRow(bsRows, 'Total Current Assets'));\nconst currentLiabilities = rowValue(findRow(bsRows, 'Total Current Liabilities'));\nconst currentRatio       = currentLiabilities !== 0 ? (currentAssets / currentLiabilities).toFixed(2) : 'N/A';\n\n// ── P&L parsing ──────────────────────────────────────────────────────────\nconst plRows      = plData.Rows?.Row || [];\nconst totalIncome = rowValue(findRow(plRows, 'Total Income') || findRow(plRows, 'Total Revenue'));\nconst grossProfit = rowValue(findRow(plRows, 'Gross Profit'));\nconst netIncome   = rowValue(findRow(plRows, 'Net Income') || findRow(plRows, 'Net Earnings'));\nconst totalExpenses = rowValue(findRow(plRows, 'Total Expenses') || findRow(plRows, 'Total Operating Expenses'));\nconst netMarginPct  = totalIncome !== 0 ? ((netIncome / totalIncome) * 100).toFixed(1) : 'N/A';\nconst grossMarginPct = totalIncome !== 0 ? ((grossProfit / totalIncome) * 100).toFixed(1) : 'N/A';\n\n// ── Cash Flow parsing ────────────────────────────────────────────────────\nconst cfRows          = cfData.Rows?.Row || [];\nconst operatingCF     = rowValue(findRow(cfRows, 'Net cash provided by operating') || findRow(cfRows, 'Operating Activities'));\nconst investingCF     = rowValue(findRow(cfRows, 'Net cash used in investing') || findRow(cfRows, 'Investing Activities'));\nconst financingCF     = rowValue(findRow(cfRows, 'Net cash used in financing') || findRow(cfRows, 'Financing Activities'));\nconst netCashChange   = rowValue(findRow(cfRows, 'Net change in cash') || findRow(cfRows, 'Net Increase'));\n\n// ── format helpers ───────────────────────────────────────────────────────\nfunction fmt(n) {\n  if (typeof n !== 'number') return n;\n  const abs = Math.abs(n);\n  const sign = n < 0 ? '-' : '';\n  if (abs >= 1_000_000) return sign + '$' + (abs / 1_000_000).toFixed(2) + 'M';\n  if (abs >= 1_000)     return sign + '$' + (abs / 1_000).toFixed(1) + 'K';\n  return sign + '$' + abs.toFixed(0);\n}\n\n// ── assemble summary ─────────────────────────────────────────────────────\nconst summary = {\n  companyName:   params.companyName || 'Company',\n  reportDate:    params.reportAsOfDate,\n  reportPeriod:  `${params.reportStartDate} to ${params.reportEndDate}`,\n\n  balanceSheet: {\n    totalAssets:       { raw: totalAssets,      display: fmt(totalAssets) },\n    totalLiabilities:  { raw: totalLiabilities, display: fmt(totalLiabilities) },\n    totalEquity:       { raw: totalEquity,       display: fmt(totalEquity) },\n    currentAssets:     { raw: currentAssets,     display: fmt(currentAssets) },\n    currentLiabilities:{ raw: currentLiabilities,display: fmt(currentLiabilities) },\n    currentRatio,\n    debtToEquity: totalEquity !== 0 ? (totalLiabilities / totalEquity).toFixed(2) : 'N/A'\n  },\n\n  profitAndLoss: {\n    totalRevenue:    { raw: totalIncome,    display: fmt(totalIncome) },\n    grossProfit:     { raw: grossProfit,    display: fmt(grossProfit) },\n    totalExpenses:   { raw: totalExpenses,  display: fmt(totalExpenses) },\n    netIncome:       { raw: netIncome,      display: fmt(netIncome) },\n    grossMarginPct,\n    netMarginPct\n  },\n\n  cashFlow: {\n    operatingActivities: { raw: operatingCF,   display: fmt(operatingCF) },\n    investingActivities: { raw: investingCF,   display: fmt(investingCF) },\n    financingActivities: { raw: financingCF,   display: fmt(financingCF) },\n    netCashChange:       { raw: netCashChange,  display: fmt(netCashChange) }\n  },\n\n  keyMetrics: [\n    { label: 'Total Revenue',    value: fmt(totalIncome) },\n    { label: 'Gross Profit',     value: fmt(grossProfit) },\n    { label: 'Net Income',       value: fmt(netIncome) },\n    { label: 'Net Margin',       value: netMarginPct + '%' },\n    { label: 'Total Assets',     value: fmt(totalAssets) },\n    { label: 'Total Equity',     value: fmt(totalEquity) },\n    { label: 'Current Ratio',    value: currentRatio },\n    { label: 'Operating CF',     value: fmt(operatingCF) }\n  ]\n};\n\nreturn [{ json: summary }];\n"
+      },
+      "id": "a1b2c3d4-0006-0006-0006-000000000006",
+      "name": "Parse & Summarise Reports",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [980, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $input.first().json;\nconst bs = s.balanceSheet;\nconst pl = s.profitAndLoss;\nconst cf = s.cashFlow;\n\nconst prompt = `Create a professional financial presentation for ${s.companyName} — Financial Statements as of ${s.reportDate} (Period: ${s.reportPeriod}).\n\nStructure the presentation with the following slides:\n\n## Slide 1 — Title Slide\nTitle: ${s.companyName}\nSubtitle: Financial Statements — Fiscal Year Ended December 31, 2025\nInclude: company name, report date, \"Prepared by Finance Team\"\n\n## Slide 2 — Executive Summary / Key Financial Highlights\nPresent the 8 key metrics as a visual scorecard:\n${s.keyMetrics.map(m => `- ${m.label}: ${m.value}`).join('\\n')}\nAdd brief commentary on overall financial health.\n\n## Slide 3 — Income Statement (Profit & Loss)\nFor the period ${s.reportPeriod}:\n- Total Revenue: ${pl.totalRevenue.display}\n- Gross Profit: ${pl.grossProfit.display} (Gross Margin: ${pl.grossMarginPct}%)\n- Total Expenses: ${pl.totalExpenses.display}\n- Net Income: ${pl.netIncome.display} (Net Margin: ${pl.netMarginPct}%)\nInclude a bar or waterfall chart showing revenue → gross profit → net income.\n\n## Slide 4 — Balance Sheet\nAs of ${s.reportDate}:\nAssets:\n- Current Assets: ${bs.currentAssets.display}\n- Total Assets: ${bs.totalAssets.display}\nLiabilities & Equity:\n- Current Liabilities: ${bs.currentLiabilities.display}\n- Total Liabilities: ${bs.totalLiabilities.display}\n- Total Equity: ${bs.totalEquity.display}\nRatios: Current Ratio ${bs.currentRatio} | Debt-to-Equity ${bs.debtToEquity}\nInclude a stacked chart or table showing assets vs liabilities+equity.\n\n## Slide 5 — Cash Flow Statement\nFor the period ${s.reportPeriod}:\n- Operating Activities: ${cf.operatingActivities.display}\n- Investing Activities: ${cf.investingActivities.display}\n- Financing Activities: ${cf.financingActivities.display}\n- Net Change in Cash: ${cf.netCashChange.display}\nInclude a waterfall or grouped bar chart.\n\n## Slide 6 — Financial Ratios & Analysis\nLiquidity: Current Ratio ${bs.currentRatio}\nLeverage: Debt-to-Equity ${bs.debtToEquity}\nProfitability: Gross Margin ${pl.grossMarginPct}% | Net Margin ${pl.netMarginPct}%\nAdd brief interpretation of each ratio.\n\n## Slide 7 — Key Takeaways & Outlook\nSummarise 3-5 bullet points of financial highlights and forward-looking notes based on the data above.\n\nDesign guidelines:\n- Use a clean, corporate style with a dark navy/white colour scheme\n- Include data visualisations (charts) on slides 3, 4, and 5\n- Keep text concise — use bullet points and large numbers\n- Add page numbers and the company name in the footer of every slide`;\n\nreturn [{ json: { ...s, gammaPrompt: prompt } }];\n"
+      },
+      "id": "a1b2c3d4-0007-0007-0007-000000000007",
+      "name": "Build Gamma Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1200, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.gamma.app/v1/generate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $vars.GAMMA_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"title\": \"{{ $json.companyName }} — Financial Statements FY2025\",\n  \"text\": {{ JSON.stringify($json.gammaPrompt) }},\n  \"mode\": \"text_to_deck\",\n  \"theme\": \"professional\",\n  \"language\": \"en\"\n}",
+        "options": {}
+      },
+      "id": "a1b2c3d4-0008-0008-0008-000000000008",
+      "name": "Gamma — Create Presentation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1420, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const gammaRes = $input.first().json;\nconst summary  = $('Build Gamma Prompt').first().json;\n\n// Gamma returns a presentation URL and id\nconst presentationUrl  = gammaRes.url || gammaRes.presentation?.url || gammaRes.shareUrl || '(see gamma.app dashboard)';\nconst presentationId   = gammaRes.id  || gammaRes.presentation?.id  || 'unknown';\n\nreturn [{\n  json: {\n    status: 'success',\n    company: summary.companyName,\n    reportDate: summary.reportDate,\n    reportPeriod: summary.reportPeriod,\n    presentationId,\n    presentationUrl,\n    financialHighlights: summary.keyMetrics,\n    rawGammaResponse: gammaRes\n  }\n}];\n"
+      },
+      "id": "a1b2c3d4-0009-0009-0009-000000000009",
+      "name": "Format Final Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1640, 400]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [[{ "node": "Set Report Parameters", "type": "main", "index": 0 }]]
+    },
+    "Set Report Parameters": {
+      "main": [
+        [
+          { "node": "QB — Balance Sheet",  "type": "main", "index": 0 },
+          { "node": "QB — Profit & Loss",  "type": "main", "index": 0 },
+          { "node": "QB — Cash Flow",      "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "QB — Balance Sheet": {
+      "main": [[{ "node": "Parse & Summarise Reports", "type": "main", "index": 0 }]]
+    },
+    "QB — Profit & Loss": {
+      "main": [[{ "node": "Parse & Summarise Reports", "type": "main", "index": 1 }]]
+    },
+    "QB — Cash Flow": {
+      "main": [[{ "node": "Parse & Summarise Reports", "type": "main", "index": 2 }]]
+    },
+    "Parse & Summarise Reports": {
+      "main": [[{ "node": "Build Gamma Prompt", "type": "main", "index": 0 }]]
+    },
+    "Build Gamma Prompt": {
+      "main": [[{ "node": "Gamma — Create Presentation", "type": "main", "index": 0 }]]
+    },
+    "Gamma — Create Presentation": {
+      "main": [[{ "node": "Format Final Output", "type": "main", "index": 0 }]]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["finance", "quickbooks", "gamma", "reporting"],
+  "triggerCount": 0,
+  "updatedAt": "2026-03-28T00:00:00.000Z",
+  "versionId": "1"
+}
